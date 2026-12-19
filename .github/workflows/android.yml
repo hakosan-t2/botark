@@ -1,9 +1,13 @@
 name: Android APK
 
-# Builds the Android companion app and attaches the APK to the GitHub
-# release whose tag is selected as the workflow ref (e.g. v0.22.1).
+# Builds the Android companion app from a release tag and attaches the APK
+# to that GitHub release.
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach to (e.g. v0.22.1)
+        required: true
 
 permissions:
   contents: write
@@ -16,7 +20,9 @@ jobs:
         working-directory: android/BotArk
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -25,16 +31,18 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
       - name: Rename APK
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${TAG#v}"
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/BotArk-${version}-android.apk"
           echo "APK=$RUNNER_TEMP/BotArk-${version}-android.apk" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: botark-android-apk
           path: ${{ env.APK }}
       - name: Attach APK to release
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
